@@ -307,6 +307,10 @@ namespace HongguoSkin
                 psi.RedirectStandardInput = true;
                 psi.RedirectStandardOutput = true;
                 psi.RedirectStandardError = true;
+                /* 助手那头是 UTF-8（剧本名、简介都是中文），不显式指定就会按系统默认的 GBK 解，
+                   分集兜底回来的标题直接变成一堆乱码。 */
+                psi.StandardOutputEncoding = Encoding.UTF8;
+                psi.StandardErrorEncoding = Encoding.UTF8;
                 var p = Process.Start(psi);
                 hgProc = p;
                 /* stderr 必须有人读，否则管道塞满会把助手卡死 */
@@ -554,6 +558,39 @@ namespace HongguoSkin
                             return;
                         }
                         body = "{\"ok\":false,\"error\":\"bad_file\"}";
+                    }
+                    else if (path.StartsWith("/hgseries", StringComparison.Ordinal))
+                    {
+                        /* core 的分集接口拿不到时用社区源兜底：helper 那边调 ohg 拉全集，
+                           这里把 helper 输出的那行 JSON 原样转给前端，不做二次解析省掉转义坑。 */
+                        string hs = null;
+                        var mhs = Regex.Match(path, "sid=(\\d{1,30})");
+                        if (mhs.Success) hs = mhs.Groups[1].Value;
+                        if (!HgAvailable())
+                        {
+                            body = "{\"ok\":false,\"error\":\"no_helper\"}";
+                            code = 404;
+                        }
+                        else if (hs == null)
+                        {
+                            body = "{\"ok\":false,\"error\":\"bad_sid\"}";
+                        }
+                        else
+                        {
+                            var hsr = HgCall("{\"id\":1,\"cmd\":\"series\",\"sid\":\"" + hs + "\"}", 90000);
+                            if (hsr != null && hsr.IndexOf("\"ok\":true", StringComparison.Ordinal) >= 0)
+                            {
+                                body = hsr;
+                                code = 200;
+                                Log("分集走社区源补上了：" + hs);
+                            }
+                            else
+                            {
+                                body = "{\"ok\":false,\"error\":\"no_series\"}";
+                                code = 404;
+                                Log("社区源也没给出分集：" + hs);
+                            }
+                        }
                     }
                     else if (path.StartsWith("/hgplay", StringComparison.Ordinal))
                     {

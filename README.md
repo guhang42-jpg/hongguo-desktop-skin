@@ -3,20 +3,21 @@
 > 官方客户端一个字没动，功能全保留，只是把那张"呆板的脸"换了。
 > 纯前端换皮 + 一层很薄的 C# 外壳，双击 exe 就能用，不需要 Docker、不需要另起服务。
 
-**当前版本：v1.037**（2026-11-26）　![version](https://img.shields.io/badge/version-v1.037-ff7a45?style=flat-square)
+**当前版本：v1.038**（2026-11-29）　![version](https://img.shields.io/badge/version-v1.038-ff7a45?style=flat-square)
 
 > **项目主页**：https://guhang42-jpg.github.io/hongguo-desktop-skin/　（截图、能力、版本时间线都在这页）
 
 ## 下载
 
-- 最新版：`v1.037` → https://github.com/guhang42-jpg/hongguo-desktop-skin/releases/tag/v1.037
-- **轻量版**（只有 360P 兜底，6.99 MB）：`https://github.com/guhang42-jpg/hongguo-desktop-skin/releases/download/v1.037/hongguo-skin-1.037-win64.zip`
-  - SHA256：`99DFB9B7BA382C277CD2700A10869B87846DDD9BABEA7483254C62B6DB4CB5BF`（6,999,066 B）
-- **高清版**（多带一个 `helper/`，能取真 1080P，62.9 MB）：`https://github.com/guhang42-jpg/hongguo-desktop-skin/releases/download/v1.037/hongguo-skin-1.037-win64-hd.zip`
-  - SHA256：`842A30C4CE074DFFD194B705E1FAB625F69506CDE380EE8FF5754DC916F54D20`（65,981,198 B）
+- 最新版：`v1.038` → https://github.com/guhang42-jpg/hongguo-desktop-skin/releases/tag/v1.038
+- **轻量版**（只有 360P 兜底，7.00 MB）：`https://github.com/guhang42-jpg/hongguo-desktop-skin/releases/download/v1.038/hongguo-skin-1.038-win64.zip`
+  - SHA256：`DB8ED920B48A7F520A019EE6A27E68E2750D075C7D55CC2C3323C6A240FA4DA2`（7,000,359 B）
+- **高清版**（多带一个 `helper/`，能取真 1080P，65.6 MB）：`https://github.com/guhang42-jpg/hongguo-desktop-skin/releases/download/v1.038/hongguo-skin-1.038-win64-hd.zip`
+  - SHA256：`5489476937114806E5B7B25D77F24FD6FC25F99EB6299EC873D40E378DC7158C`（68,782,338 B）
   - 点任意一集先取真实 1080P 原片（本机取流→解密→直接播），单集 1~3 秒、约 5 MB；机器放不了 HEVC 会自动转成通用 H.264，慢十几秒但哪台机器都能播
   - 取不到就自动退回轻量版那条 360P 兜底，不会卡住；不要高清就把 `helper/` 整个删掉，程序照样跑
-- 上一版（v1.030）：https://github.com/guhang42-jpg/hongguo-desktop-skin/releases/tag/v1.030
+  - `helper/` 里还带 `ohg.exe`（社区匿名分集源，Apache-2.0），core 的分集接口失联时由它补全集，不参与取流
+- 上一版（v1.037）：https://github.com/guhang42-jpg/hongguo-desktop-skin/releases/tag/v1.037
 
 > **系统要求：Windows 10 及以上。** 低于 Win10 会直接弹说明并退出，不再装完之后才发现打不开 —— 原因见「更新日志 v1.030」，不是缺运行库、也不是文件坏了，是 core 的运行时和界面内核都不支持。
 
@@ -164,6 +165,22 @@ helper/                          ← 只有高清版有：自带 Python 运行�
 - 若权利人认为本仓库或发布物侵犯其权益，请通过 Issue 或邮件联系我，我会在收到通知后 **24 小时内删除仓库与全部发布物**（侵权立删，不需要解释）。
 
 ## 更新日志
+
+### v1.038（2026-11-29）
+
+一句话：**补两个死角 —— 网络被解析成假地址时自己绕开，「分集获取失败」不再只能干瞪眼。** 详情见 [release-1.038.md](docs/releases/release-1.038.md)。
+
+**① 起因**：11-28 夜里点后面的集，1080P 明明可用，core 的分集接口却抛 `Get "https://hongguoduanju.com/detail?series_id=…": EOF`；同时取流时快时慢。查下来两件事各自独立 —— 后者是路由器 DNS 把 `hongguoduanju.com` 解析成 `198.18.x.x` 这类的假地址（真实 CDN 是 `36.110.141.x / 220.181.136.x`），前者是 core 那条网页接口本身偶发失联。
+
+**② DNS 改成三层**（`helper/hg_serve.py`，helper 的源码一直随高清包内的文件一起分发，仓库不单独收录）：系统解析 → 结果**全是**假地址或直接失败，就清空重来，改用加密 DNS（`223.5.5.5/resolve` 与 `1.1.1.1/dns-query` 竞速，3.5 秒超时、TTL 上限 60 秒、缓存 256 条）拿真地址 → 最后才落到内置固定 IP 表。做法照 `jackotom/hongguo-drama` v8.5 的 `web-media-guard.js`，但**只碰本进程的解析**，不动系统 DNS、不动 hosts、不动路由。
+
+**③ 分集多一条源**：引入社区匿名 SDK `beilunyang/openhongguo` 的 CLI（`ohg.exe`，v0.4.1，Apache-2.0，匿名设备发送请求、不需要登录）。core 的 `series/detail` 拿不到时，界面自动改问它；外壳新增 `GET /hgseries?sid=` 端点，把 helper 整理好的 detail 原样转给前端。实测同一部 116 集的剧：helper 内部 783 ms 拿全集，经外壳 `/hgseries` 往返 1.17 秒、11,751 B，集数、每集片号与 core 给的完全一致；抽屉右上角会标「共 116 集 · 社区源」。
+
+**④ 顺手修了个编码坑**：helper 原先按系统默认 GBK 解它的 UTF-8 输出，分集兜底回来的中文标题会变成一堆乱码。外壳现在显式 `StandardOutputEncoding = UTF8`，标题、简介正常。
+
+**⑤ 边界**：社区源**只补分集列表**，不参与取流 —— 播放仍然是 1080P 助手 → core → 官网页那三条路。两条分集源都失败时才报一句，并把两边的原因一起写出来，能分清是「这集没公开」还是网络问题。轻量版没有 `helper/`，兜底那条会明说「没有 1080P 助手，补不了分集」，不会假装在等。
+
+**⑥ 实测**：`fake_or_private(198.18.3.53)=True`、`(36.110.141.32)=False`；`_doh_resolve('hongguoduanju.com')` 取到 `1.71.154.101 / 220.181.165.170 / 219.144.78.x`；改前改后同集取流字节数一致（`4,077,207 B`），冷启动一集 4.0 秒；lite 包解压启动 10 秒内界面正常，`/hgseries` 如预期回 `404 {"ok":false,"error":"no_helper"}`。
 
 ### v1.037（2026-11-26）
 

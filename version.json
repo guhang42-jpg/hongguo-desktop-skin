@@ -1,7 +1,7 @@
 {
-  "version": "1.037",
-  "tag": "v1.037",
-  "date": "2026-11-26",
-  "url": "https://github.com/guhang42-jpg/hongguo-desktop-skin/releases/tag/v1.037",
-  "notes": "「锁」撤了：core 标成 locked 的集（网页端口径）不再压暗、不再拦点击，1080P 走 App 侧签名取流不看这个字段。实测同一部 48 集剧的第 4/10/20/30/40/48 集全部取到 1080p（1080×1924，每集 0.5~1.6 秒、2~4.7 MB）。删掉的是拦截与提示，三条路（1080P → core → 官网页）都没片源时仍如实报「取不到播放源」"
+  "version": "1.038",
+  "tag": "v1.038",
+  "date": "2026-11-29",
+  "url": "https://github.com/guhang42-jpg/hongguo-desktop-skin/releases/tag/v1.038",
+  "notes": "补两个死角：① 助手取流改用三层解析 —— 系统解析结果全是 198.18.x.x 这类假地址或直接失败时，清空重来、改走加密 DNS（223.5.5.5 与 1.1.1.1 竞速，3.5 秒超时、TTL 上限 60 秒），不动系统 DNS；② 分集接口失联时自动改用社区匿名源（ohg.exe，Apache-2.0），core 抛 EOF 的剧也能列出全集，集数与片号和 core 一致，抽屉标「社区源」。顺手修了 helper 输出按 GBK 解导致中文标题乱码的坑。实测：/hgseries 1.17 秒返回 116 集完整列表；同一集取流字节数与改前一致"
 }

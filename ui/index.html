@@ -305,10 +305,7 @@
   .ep.on{background:#fff;color:#15171e;font-weight:700}
   .ep.seen{color:#ffc98a;border-color:rgba(255,178,90,.42)}
   .ep:disabled{opacity:.35;cursor:not-allowed}
-  /* 官方锁着的集：压暗 + 右上角一个"锁"字，点一下就知道要官方解锁，不再白等取流 */
-  .ep[data-lock="1"]{position:relative;color:rgba(255,255,255,.4);border-color:rgba(255,255,255,.08);background:rgba(255,255,255,.03)}
-  .ep[data-lock="1"]:hover{color:rgba(255,255,255,.58);border-color:rgba(255,255,255,.18);transform:none}
-  .ep[data-lock="1"]::before{content:"锁";position:absolute;top:1px;right:3px;font-size:8px;line-height:1.2;font-weight:600;color:#ffb057;opacity:.85}
+  /* 曾经按官方网页口径给锁集压暗加"锁"字；1080P 走 App 侧取流不看这道锁，标记已撤 */
   /* 这一集在本机确实取到过 1080P：右上角一个小 HD，点之前就知道能拿高清 */
   .ep[data-hd="1"]{position:relative}
   .ep[data-hd="1"]::after{content:"HD";position:absolute;top:1px;right:3px;font-size:8px;line-height:1.2;font-weight:700;color:#5fd08a;opacity:.92}
@@ -1702,6 +1699,6 @@ body.mini .hevcbar{display:none !important}
 <div class="hint" id="hint"></div>
 <div class="toast" id="toast"><i class="tdot"></i><span id="toastTxt"></span></div>
 <script src="ai/bge-tok.js"></script>
-<script src="app.js?v=1.036"></script>
+<script src="app.js?v=1.038"></script>
 </body>
 </html>

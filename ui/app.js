@@ -641,13 +641,8 @@
         if (!b || !eps.contains(b)) return;
         var n = parseInt(b.dataset.i, 10);
         if (isNaN(n)) return;
-        /* 官方锁着的集：当场说清楚，别让用户等四秒再看到"取不到播放源" */
-        if (b.dataset.lock === "1") {
-          try { if (window.DBG) window.chrome.webview.postMessage(JSON.stringify({ action: "log", text: "ep" + (n + 1) + " locked 拦截 free=" + S.freeN })); } catch (e2) { }
-          toast("第 " + (n + 1) + " 集要官方解锁" +
-            (S.freeN ? "（这部剧本机免费到第 " + S.freeN + " 集）" : "") + "，官方网页那边也不会公开给这一集");
-          return;
-        }
+        /* 锁不再拦人：1080P 走的是 App 侧签名取流，网页端标着 locked 的集这边照样能拿到。
+           真拿不到会自然走完三条路再说清楚，不需要在门口先把人挡住。 */
         playEpisode(n);
       });
     }
@@ -664,27 +659,16 @@
       var pct = resumePct(S.active && S.active.series_id, i);
       if (rv > 4 || pct > 0) b.classList.add("seen");
       b.style.setProperty("--p", Math.max(6, pct) + "%");
-      /* 官方锁着的集（locked）在格子上直接标出来：官方没给公开片源，
-         点进去只会白等一轮再报 no_public_source */
-      if (S.locked && S.locked[i]) {
-        b.dataset.lock = "1";
-        b.classList.add("locked");
-        b.setAttribute("aria-label", "第 " + (i + 1) + " 集 · 需在官方解锁");
-      } else {
-        /* 这一集以前真拿到过 1080P 才标 HD；没拿过的空着，不提前许愿 */
-        var hv = (S.vids && S.vids[i]) ? String(S.vids[i]) : "";
-        if (hv && HDOK[hv]) {
-          b.dataset.hd = "1";
-          b.classList.add("hdok");
-          b.setAttribute("aria-label", "第 " + (i + 1) + " 集 · 本机可取 1080P");
-        }
+      /* 不再给任何格子压暗标锁；只标真实拿到过高清的集，没拿过的空着 */
+      var hv = (S.vids && S.vids[i]) ? String(S.vids[i]) : "";
+      if (hv && HDOK[hv]) {
+        b.dataset.hd = "1";
+        b.classList.add("hdok");
+        b.setAttribute("aria-label", "第 " + (i + 1) + " 集 · 本机可取 1080P");
       }
-      /* 鼠标扫过哪一集就先给那一集排队预取，点下去基本已经在拉了；锁集别预取，白等 4 秒 */
+      /* 鼠标扫过哪一集就先给那一集排队预取，点下去基本已经在拉了 */
       b.onmouseenter = (function (n) {
-        return function () {
-          if (S.locked && S.locked[n]) return;
-          prefetchStream(S.detail, n);
-        };
+        return function () { prefetchStream(S.detail, n); };
       })(i);
       eps.appendChild(b);
     }
@@ -852,35 +836,48 @@
     mask.classList.add("on"); sheet.classList.add("on");
     loadSeasons(item);
 
+    function paintDetail(d) {
+      if (!d) throw new Error("详情为空");
+      S.detail = d;
+      S.vids = d.vid_list || [];
+      /* episodes[i].locked 是网页端的口径（core 取流和官网兜底都拿不到）。
+         现在主线改走 1080P 的 App 侧签名取流，这个标记不再用来拦人，留着只做日志参考。 */
+      var lk = {}, lockN = 0, eps = d.episodes || [];
+      for (var qi = 0; qi < eps.length; qi++) {
+        var qe = eps[qi];
+        if (!qe) continue;
+        var qk = (Number(qe.index) || (qi + 1)) - 1;
+        if (qe.locked) { lk[qk] = 1; lockN++; }
+      }
+      S.locked = lk; S.lockN = lockN;
+      S.freeN = Number(d.accessible_episode_cnt) || (S.vids.length - lockN);
+      $("#sTitle").textContent = d.title || item.title || "";
+      $("#sDesc").textContent = d.intro || item.intro || "";
+      $("#sEpCount").textContent = "共 " + (d.episode_count || S.vids.length) + " 集" +
+        (d.source === "openhongguo" ? " · 社区源" : "");
+      var total = S.vids.length || (d.episode_count || 0);
+      renderEpisodeGrid(total, Math.floor(S.epIndex / EP_SEG));
+      renderMore(item, d);
+      /* 他这会儿正在看简介，先把这一集（默认第 1 集 / 上次那集）的播放源拉上来 */
+      prefetchStream(d, Math.max(0, Math.min(S.epIndex, total - 1)));
+    }
+    function detailFail(e, e2) {
+      $("#sEps").innerHTML = '<div class="foot" style="padding:16px 0">分集获取失败：' +
+        (e && e.message ? e.message : e) +
+        (e2 ? "；社区源也没补上（" + (e2.message || e2) + "）" : "") + "</div>";
+    }
     api("/api/v1/series/detail?series_id=" + encodeURIComponent(item.series_id) +
       (item.content_type ? "&content_type=" + encodeURIComponent(item.content_type) : ""))
-      .then(function (d) {
-        if (!d) throw new Error("详情为空");
-        S.detail = d;
-        S.vids = d.vid_list || [];
-        /* 官方按集数锁：episodes[i].locked 为 true 的集，core 取流和官网兜底都拿不到片源。
-           记下来给分集格子做标记，别让用户点进去空转四秒再弹一句"取不到"。
-           freeN = 本机免费能看到的集数（core 的 accessible_episode_cnt）。 */
-        var lk = {}, lockN = 0, eps = d.episodes || [];
-        for (var qi = 0; qi < eps.length; qi++) {
-          var qe = eps[qi];
-          if (!qe) continue;
-          var qk = (Number(qe.index) || (qi + 1)) - 1;
-          if (qe.locked) { lk[qk] = 1; lockN++; }
-        }
-        S.locked = lk; S.lockN = lockN;
-        S.freeN = Number(d.accessible_episode_cnt) || (S.vids.length - lockN);
-        $("#sTitle").textContent = d.title || item.title || "";
-        $("#sDesc").textContent = d.intro || item.intro || "";
-        $("#sEpCount").textContent = "共 " + (d.episode_count || S.vids.length) + " 集" +
-          (lockN ? " · 前 " + S.freeN + " 集公开" : "");
-        var total = S.vids.length || (d.episode_count || 0);
-        renderEpisodeGrid(total, Math.floor(S.epIndex / EP_SEG));
-        renderMore(item, d);
-        /* 他这会儿正在看简介，先把这一集（默认第 1 集 / 上次那集）的播放源拉上来 */
-        prefetchStream(d, Math.max(0, Math.min(S.epIndex, total - 1)));
-      }).catch(function (e) {
-        $("#sEps").innerHTML = '<div class="foot" style="padding:16px 0">分集获取失败：' + e.message + "</div>";
+      .then(paintDetail)
+      .catch(function (e) {
+        /* core 拿不到这部的分集时先让社区源补一遍，补上了照常渲染，不把 EOF 这种天书甩给人 */
+        try { if (window.DBG) window.chrome.webview.postMessage(JSON.stringify({ action: "log", text: "detail FAIL " + (e && e.message) + " -> 社区源" })); } catch (e1) { }
+        hdSeries(item.series_id).then(function (d) {
+          toast("分集改用社区源补齐（" + (d.vid_list || []).length + " 集）");
+          paintDetail(d);
+        }).catch(function (e2) {
+          detailFail(e, e2);
+        });
       });
   }
 
@@ -927,11 +924,6 @@
       /* 分集列表拿到了集数、却没有一集的视频号：别静默退回详情页（那样点下去看着就是"没反应"） */
       toast("这一部还没取到视频号，重开一次详情再点");
       if (S.active) openDetail(S.active, 0);
-      return;
-    }
-    if (S.locked && S.locked[i]) {
-      /* 自动接集 / 右侧队列也会走到这里：到锁集就停，别往前跳成一片黑 */
-      toast("第 " + (i + 1) + " 集要官方解锁" + (S.freeN ? "（本机免费到第 " + S.freeN + " 集）" : ""));
       return;
     }
     S.epIndex = Math.max(0, Math.min(i, S.vids.length - 1));
@@ -1806,6 +1798,29 @@
     } catch (e) { return false; }
   })();
 
+  /* core 的分集接口拿不到时，由 helper 那边的社区源补一遍（匿名设备，不用登录）。
+     只在详情页兜底，不参与取流；返回的字段形状和 core 的 detail 对齐，渲染层不用改。 */
+  function hdSeries(sid) {
+    return new Promise(function (res, rej) {
+      if (HDOFF) { rej(new Error("没有 1080P 助手，补不了分集")); return; }
+      if (!WPORT) { rej(new Error("外壳的片源代理没开")); return; }
+      fetch("http://127.0.0.1:" + WPORT + "/hgseries?sid=" + encodeURIComponent(sid), { cache: "no-store" })
+        .then(function (r) {
+          if (!r.ok) throw new Error("社区源也没给出分集");
+          return r.text();
+        })
+        .then(function (t) {
+          var j = null;
+          try { j = JSON.parse(t); } catch (e) { }
+          if (!j) throw new Error("社区源返回内容看不懂");
+          if (!j.ok || !j.data) throw new Error("社区源返回空");
+          if (!(j.data.vid_list || []).length) throw new Error("社区源给的分集是空的");
+          res(j.data);
+        })
+        .catch(rej);
+    });
+  }
+
   function hdFetch(vid, tc) {
     return new Promise(function (res, rej) {
       if (HDOFF) { rej(new Error("no_helper")); return; }
@@ -1949,11 +1964,10 @@
       lastStreamVid = null;
       webUntil = 0;      /* 官网这条也不通，就别再拦着 core 了，下次老老实实先问 core */
       $("#vOfficial").classList.remove("hide");
-      var lockNote = (S.locked && S.locked[S.epIndex])
-        ? " 官方把这集锁着" + (S.freeN ? "（这部剧本机免费到第 " + S.freeN + " 集）" : "") + "，本机拿不到公开片源。"
-        : "";
+      /* 不再拿 "官方锁着" 当前提：锁已经放开，三条路都试过了才走到这儿 */
+      var lockNote = "";
       showLoadError("取不到播放源：<i>" + playErrText(raw) + "</i><br>" +
-        "<i>core 的取流接口对所有剧都返空，官网页那条兜底接口也没给出这一集的片源（" + why + "）。" +
+        "<i>1080P 助手、core、官网页三条路都没给出这一集的片源（" + why + "）。" +
         lockNote + "换一集，或点<span style=\"white-space:nowrap\">「打开官方网页」</span>去官方看。</i>");
       $("#vPlay").textContent = "▶";
       toast("这一集拿不到片源");
